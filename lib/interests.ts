@@ -1,8 +1,10 @@
-export const interestOptions = [
+const interestData = [
   { id: "mobile", label: "موبایل و لوازم جانبی", query: "گوشی موبایل" },
   { id: "audio", label: "هدفون و صوت", query: "هدفون اسپیکر" },
-  { id: "computing", label: "کامپیوتر و لپ‌تاپ", query: "لپ تاپ کامپیوتر" },
-  { id: "gaming", label: "بازی و گیمینگ", query: "کنسول بازی گیمینگ" },
+  { id: "computing", label: "کامپیوتر و لپ‌تاپ", query: "لپ تاپ کامپیوتر", queries: ["لپ تاپ کامپیوتر", "کارت گرافیک", "مانیتور کامپیوتر"] },
+  { id: "pc_components", label: "قطعات و اسمبل PC", query: "کارت گرافیک کامپیوتر", queries: ["کارت گرافیک", "پردازنده کامپیوتر", "مادربرد کامپیوتر", "کیس کامپیوتر"] },
+  { id: "gaming", label: "بازی و گیمینگ", query: "کنسول بازی", queries: ["کنسول بازی", "موس گیمینگ", "کیبورد گیمینگ", "مانیتور گیمینگ", "صندلی گیمینگ", "دسته بازی"] },
+  { id: "gaming_setup", label: "ستاپ و تجهیزات گیمینگ", query: "موس گیمینگ", queries: ["موس گیمینگ", "کیبورد گیمینگ", "مانیتور گیمینگ", "صندلی گیمینگ", "دسته بازی", "میز گیمینگ"] },
   { id: "home", label: "خانه و دکور", query: "دکور خانه" },
   { id: "kitchen", label: "آشپزخانه", query: "لوازم آشپزخانه" },
   { id: "skincare", label: "مراقبت پوست و مو", query: "مراقبت پوست مو" },
@@ -13,7 +15,12 @@ export const interestOptions = [
   { id: "kids", label: "کودک و اسباب‌بازی", query: "اسباب بازی کودک" },
 ] as const;
 
-export type InterestId = (typeof interestOptions)[number]["id"];
+export type InterestId = (typeof interestData)[number]["id"];
+export type InterestOption = { id: InterestId; label: string; query: string; queries: readonly string[] };
+export const interestOptions: readonly InterestOption[] = interestData.map((interest) => ({
+  ...interest,
+  queries: "queries" in interest ? interest.queries : [interest.query],
+}));
 export type FeedPriority = "discounts" | "popular" | "affordable";
 
 export type UserProfile = {

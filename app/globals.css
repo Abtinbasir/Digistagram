@@ -122,3 +122,5 @@
 .onboarding-brand{position:relative}
 .onboarding-close{position:absolute;right:calc(100% + 16px);width:34px;height:34px;display:grid;place-items:center;border:1px solid #e8eaee;border-radius:50%;background:#fff;color:#6e737d}
 .profile-edit-button{padding:0;font-size:14px}
+.card-category.interest-match{color:#a45664;font-weight:600}
+.card-category.interest-match .tiny-dot{background:#ec7180}

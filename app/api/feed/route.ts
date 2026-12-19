@@ -16,6 +16,7 @@ type Product = {
   url?: string;
   badges?: string[];
   interest_id?: string;
+  discovery_label?: string;
 };
 
 function decodeMcpBody(raw: string) {
@@ -90,11 +91,24 @@ export async function GET(request: NextRequest) {
       }
       const priority = params.get("priority") as FeedPriority;
       const interestSort = priority === "affordable" ? "cheapest" : priority === "discounts" ? "biggest_discount" : "popular";
-      const results = await Promise.allSettled(selected.map(async (interest) => ({
+      const queryTargets = selected.map((interest) => ({ interest, query: interest.queries[0] ?? interest.query }));
+      for (let variant = 1; queryTargets.length < 8; variant++) {
+        let added = false;
+        for (const interest of selected) {
+          const query = interest.queries[variant];
+          if (!query) continue;
+          queryTargets.push({ interest, query });
+          added = true;
+          if (queryTargets.length >= 8) break;
+        }
+        if (!added) break;
+      }
+      const results = await Promise.allSettled(queryTargets.map(async ({ interest, query }) => ({
         interest,
+        query,
         payload: await callTool("search_digikala", {
           ...args,
-          query: interest.query,
+          query,
           sort: interestSort,
         }),
       })));
@@ -103,12 +117,27 @@ export async function GET(request: NextRequest) {
         const failure = results.find((result) => result.status === "rejected");
         throw failure?.status === "rejected" ? failure.reason : new Error("پیشنهادهای شخصی دریافت نشدند");
       }
-      const buckets = successful.map(({ interest, payload: resultPayload }) => getProducts(resultPayload)
+      const queryLabels: Record<string, string> = {
+        "لپ تاپ کامپیوتر": "لپ‌تاپ‌ها",
+        "کارت گرافیک": "قطعات PC",
+        "مانیتور کامپیوتر": "مانیتورها",
+        "کنسول بازی": "کنسول‌ها",
+        "موس گیمینگ": "موس‌های گیمینگ",
+        "کیبورد گیمینگ": "کیبوردهای گیمینگ",
+        "مانیتور گیمینگ": "مانیتورهای گیمینگ",
+        "صندلی گیمینگ": "صندلی‌های گیمینگ",
+        "دسته بازی": "دسته‌های بازی",
+        "پردازنده کامپیوتر": "پردازنده‌ها",
+        "مادربرد کامپیوتر": "مادربردها",
+        "کیس کامپیوتر": "کیس‌های کامپیوتر",
+        "میز گیمینگ": "میزهای گیمینگ",
+      };
+      const buckets = successful.map(({ interest, query, payload: resultPayload }) => getProducts(resultPayload)
         .filter((product) => {
           const price = Number(product.price_toman ?? 0);
           return price >= minPrice && price <= maxPrice;
         })
-        .map((product) => ({ ...product, interest_id: interest.id })));
+        .map((product) => ({ ...product, interest_id: interest.id, discovery_label: queryLabels[query] ?? query })));
       const interleaved: Product[] = [];
       const seen = new Set<string>();
       for (let index = 0; interleaved.length < 20 && buckets.some((bucket) => index < bucket.length); index++) {

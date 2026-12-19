@@ -23,6 +23,7 @@ type Product = {
   url?: string;
   badges?: string[];
   interest_id?: InterestId;
+  discovery_label?: string;
 };
 
 type UserSignal = { productId: string; interestId?: InterestId; kind: "like" | "save" | "dismiss" | "click"; at: number };
@@ -103,13 +104,14 @@ function OnboardingWizard({ onComplete, initialDraft, isEditing = false, onClose
   </div>;
 }
 
-function ProductCard({ product, index, saved, liked, onSave, onLike, onDismiss, onProductClick }: {
+function ProductCard({ product, index, saved, liked, onSave, onLike, onDismiss, onProductClick, personalized = false }: {
   product: Product; index: number; saved: boolean; liked: boolean;
-  onSave: () => void; onLike: () => void; onDismiss?: () => void; onProductClick: () => void;
+  onSave: () => void; onLike: () => void; onDismiss?: () => void; onProductClick: () => void; personalized?: boolean;
 }) {
   const price = Number(product.price_toman ?? 0);
   const rating = Number(product.rating_stars ?? 0);
   const photo = product.image;
+  const interestLabel = interestOptions.find((interest) => interest.id === product.interest_id)?.label;
   return (
     <article className="product-card">
       <div className="card-topline">
@@ -124,7 +126,7 @@ function ProductCard({ product, index, saved, liked, onSave, onLike, onDismiss, 
         {Number(product.discount_percent) > 0 && <span className="discount-badge">٪{formatPrice(Number(product.discount_percent))} تخفیف</span>}
       </a>
       <div className="product-copy">
-        <div className="card-category"><span className="tiny-dot" /> محصول از دیجی‌کالا</div>
+        <div className={`card-category ${personalized ? "interest-match" : ""}`}><span className="tiny-dot" /> {personalized && product.discovery_label ? `کشف از ${product.discovery_label}` : personalized && interestLabel ? `متناسب با علاقهٔ ${interestLabel}` : "محصول از دیجی‌کالا"}</div>
         <h2>{product.title}</h2>
         <div className="rating-line"><span className="rating-star">★</span><b>{rating ? formatPrice(rating) : "جدید"}</b><span>{product.rating_count ? `(${formatPrice(product.rating_count)} نظر)` : "امتیاز کاربران"}</span></div>
         <div className="price-line">
@@ -500,7 +502,7 @@ export default function HomePage() {
         </aside>
 
         <section className="feed-column">
-          {forYouOnly ? <div className="for-you-banner"><span><Sparkles size={19} /></span><div><small>پیشنهادهای هماهنگ با سلیقهٔ تو</small><h1>برای تو</h1><p>بر اساس علاقه‌ها و بودجه‌ای که انتخاب کردی.</p></div></div> : <div className="welcome-banner">
+          {forYouOnly ? <div className="for-you-banner"><span><Sparkles size={19} /></span><div><small>پیشنهادهای هماهنگ با سلیقهٔ تو</small><h1>از علاقه‌هات، <em>کشف‌های تازه.</em></h1><p>{rankedInterestIds.slice(0, 3).map((id) => interestOptions.find((interest) => interest.id === id)?.label).filter(Boolean).join(" · ")} — هر محصول از یک مسیر متفاوت پیدا شده.</p></div></div> : <div className="welcome-banner">
             <div className="welcome-shape shape-one" /><div className="welcome-shape shape-two" />
             <div className="welcome-content"><span className="eyebrow"><Sparkles size={14} /> محصول خوب، خودش پیدات می‌کنه</span><h1>اسکرول کن، <em>کشف کن.</em></h1><p>چیزهایی که دوست داری، با قیمتی که می‌خوای.</p></div>
             <div className="banner-art"><div className="banner-sparkle">✳</div><div className="banner-card banner-card-back"/><div className="banner-card banner-card-front"><span>٪</span></div><div className="banner-orbit"/></div>
@@ -528,7 +530,7 @@ export default function HomePage() {
           <div className="feed-list">
             {visibleProducts.map((product, index) => {
               const id = String(product.id);
-              return <ProductCard key={id} product={product} index={index} saved={savedIds.has(id)} liked={likedIds.has(id)} onSave={() => toggleSaved(product)} onLike={() => toggleLiked(product)} onProductClick={() => recordProductClick(product)} onDismiss={forYouOnly ? () => dismissProduct(product) : undefined} />;
+              return <ProductCard key={id} product={product} index={index} saved={savedIds.has(id)} liked={likedIds.has(id)} onSave={() => toggleSaved(product)} onLike={() => toggleLiked(product)} onProductClick={() => recordProductClick(product)} onDismiss={forYouOnly ? () => dismissProduct(product) : undefined} personalized={forYouOnly} />;
             })}
             {!savedOnly && loading && <div className="loading-state"><span className="spinner" />{forYouOnly ? "داریم پیشنهادهای مناسب تو رو پیدا می‌کنیم…" : "داریم پیشنهادهای تازه رو پیدا می‌کنیم…"}</div>}
             {!savedOnly && !loading && error && <div className="empty-state"><div className="empty-icon"><CircleHelp size={24} /></div><h3>فعلاً نتونستیم محصولات رو بگیریم</h3><p>{error}</p><button onClick={() => { setHasMore(true); setRetryCount((value) => value + 1); }}>تلاش دوباره</button></div>}
