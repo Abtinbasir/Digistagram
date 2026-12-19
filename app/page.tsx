@@ -331,7 +331,7 @@ export default function HomePage() {
         loadingRef.current = true;
         setPage((current) => current + 1);
       }
-    }, { rootMargin: "500px" });
+    }, { rootMargin: "2500px 0px" });
     observer.observe(node);
     return () => observer.disconnect();
   }, [hasMore, loading, products.length, savedOnly, profile]);
