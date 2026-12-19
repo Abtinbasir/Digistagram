@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "دیجی‌استگرام | کشف چیزهای دوست‌داشتنی",
+  title: "دیجی‌اسکرول | کشف چیزهای دوست‌داشتنی",
   description: "فید اجتماعی محصولات دیجی‌کالا؛ بگرد، ذخیره کن و محصول بعدی‌ات را پیدا کن.",
 };
 

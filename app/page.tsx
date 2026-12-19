@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDownUp, ArrowLeft, Bookmark, Check, ChevronDown, CircleHelp, Heart,
-  Home, Search, SlidersHorizontal, Sparkles, Tag, ThumbsDown, X,
+  Home, RefreshCw, Search, SlidersHorizontal, Sparkles, Tag, ThumbsDown, X,
 } from "lucide-react";
 import {
   feedPriorities, interestOptions, SEARCH_DRAFT_KEY, USER_DRAFT_KEY, USER_PROFILE_KEY, USER_SIGNALS_KEY,
@@ -76,7 +76,7 @@ function OnboardingWizard({ onComplete, initialDraft, isEditing = false, onClose
   }
 
   return <div className="onboarding-screen">
-      <div className="onboarding-brand"><span className="brand-mark">d</span><span>دیجی<span>استگرام</span></span>{isEditing && onClose && <button className="onboarding-close" aria-label="بستن ویرایش سلیقه" onClick={onClose}><X size={19} /></button>}</div>
+      <div className="onboarding-brand"><span className="brand-mark">d</span><span>دیجی<span>اسکرول</span></span>{isEditing && onClose && <button className="onboarding-close" aria-label="بستن ویرایش سلیقه" onClick={onClose}><X size={19} /></button>}</div>
     <section className="onboarding-card" aria-labelledby="onboarding-title">
       <div className="onboarding-progress" aria-label={`مرحله ${step + 1} از ۳`}>{[0, 1, 2].map((item) => <span key={item} className={item <= step ? "complete" : ""} />)}</div>
       <span className="onboarding-step">مرحلهٔ {formatPrice(step + 1)} از ۳</span>
@@ -163,6 +163,7 @@ export default function HomePage() {
   const [sortBy, setSortBy] = useState("popular");
   const [sortMenuOpen, setSortMenuOpen] = useState(false);
   const [products, setProducts] = useState<Product[]>([]);
+  const [refreshExclusions, setRefreshExclusions] = useState<string[]>([]);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(true);
   const [loading, setLoading] = useState(false);
@@ -201,6 +202,7 @@ export default function HomePage() {
       params.set("min", String(profile.minPrice));
       params.set("max", String(profile.maxPrice));
       params.set("priority", profile.priority);
+      if (refreshExclusions.length) params.set("exclude", refreshExclusions.join(","));
     } else {
       params.set("category", category);
       params.set("min", String(minPrice));
@@ -210,7 +212,7 @@ export default function HomePage() {
       if (query) params.set("q", query);
     }
     return params.toString();
-  }, [page, category, minPrice, maxPrice, dealsOnly, sortBy, query, forYouOnly, profile, rankedInterestIds]);
+  }, [page, category, minPrice, maxPrice, dealsOnly, sortBy, query, forYouOnly, profile, rankedInterestIds, refreshExclusions]);
 
   useEffect(() => {
     try {
@@ -332,6 +334,14 @@ export default function HomePage() {
     setHasMore(true);
     setError("");
     setRefreshToken((current) => current + 1);
+  }
+
+  function refreshForYou() {
+    const currentlyShownIds = products.map((product) => String(product.id)).slice(0, 200);
+    refreshFeed(() => {
+      setRefreshExclusions(currentlyShownIds);
+      setActiveTab("forYou");
+    });
   }
 
   function applyPrice() {
@@ -485,7 +495,7 @@ export default function HomePage() {
     <main className="site-shell">
       <header className="topbar">
         <div className="topbar-inner">
-          <a className="brand" href="#top" aria-label="دیجی‌استگرام خانه"><span className="brand-mark">d</span><span>دیجی<span>استگرام</span></span></a>
+          <a className="brand" href="#top" aria-label="دیجی‌اسکرول خانه"><span className="brand-mark">d</span><span>دیجی<span>اسکرول</span></span></a>
           <form className="search-box" onSubmit={runSearch}><Search size={19} /><input value={searchText} onChange={(e) => updateSearchDraft(e.target.value)} placeholder="دنبال چی می‌گردی؟" /><kbd>⌘ K</kbd></form>
           <div className="top-actions"><button className={`saved-top ${savedOnly ? "active" : ""}`} onClick={() => openTab(savedOnly ? "home" : "saved")}><Bookmark size={17} /><span>{savedOnly ? "بازگشت به فید" : "ذخیره‌شده‌ها"}</span></button>{!forYouOnly ? <button type="button" className="profile-avatar profile-edit-button" aria-label="ویرایش سلیقه" title="ویرایش سلیقه" onClick={() => setProfileEditorOpen(true)}>آ</button> : <span className="profile-avatar" aria-hidden="true">آ</span>}</div>
         </div>
@@ -503,7 +513,7 @@ export default function HomePage() {
           <div className="sidebar-title">دسته‌بندی‌ها</div>
           {categories.slice(1).map((item, i) => <button key={item} className="category-side" onClick={() => selectCategory(item)}><span className={`category-emoji category-emoji-${i}`}>{["▣", "◈", "⌂", "✿", "◇"][i]}</span>{item}<ArrowLeft size={14} /></button>)}
           <div className="sidebar-tip"><Sparkles size={17} /><strong>چیزهای خوب، راحت پیدا می‌شن.</strong><span>فیدت رو با بودجه‌ات هماهنگ کن.</span></div>
-          <div className="sidebar-footer">© دیجی‌استگرام ۱۴۰۴ <span>یک تجربهٔ مستقل برای کشف محصول</span></div>
+          <div className="sidebar-footer">© دیجی‌اسکرول ۱۴۰۴ <span>یک تجربهٔ مستقل برای کشف محصول</span></div>
           </>}
         </aside>
 
@@ -516,6 +526,7 @@ export default function HomePage() {
 
           <div className="feed-toolbar">
             <div className="feed-title"><div><span className="live-dot"/><h2>{forYouOnly ? "پیشنهادهای مخصوص تو" : savedOnly ? "ذخیره‌شده‌ها" : query ? `نتایج «${query}»` : dealsOnly ? "تخفیف‌های داغ" : "پیشنهادهای امروز"}</h2></div><p>{forYouOnly ? "ترکیبی از علاقه‌ها و اولویت‌هایی که انتخاب کردی" : savedOnly ? "محصولاتی که برای بعد نگه داشتی" : "محصولاتی که ارزش دیدن دارن"}</p></div>
+            {forYouOnly && <button type="button" className="feed-refresh-button" onClick={refreshForYou} disabled={loading}><RefreshCw size={15} className={loading ? "refresh-spinning" : ""} /> تازه‌سازی</button>}
             {!savedOnly && !forYouOnly && <button className="mobile-filter-toggle" onClick={openMobileFilters}><SlidersHorizontal size={16} /> فیلتر و مرتب‌سازی</button>}
             {!savedOnly && !forYouOnly && <div className="sort-control"><button className="sort-button" aria-expanded={sortMenuOpen} onClick={() => setSortMenuOpen((value) => !value)}><ArrowDownUp size={15} /> {sortLabel} <ChevronDown size={14} /></button>{sortMenuOpen && <div className="sort-menu">{sortOptions.map((option) => <button key={option.value} className={sortBy === option.value ? "selected" : ""} onClick={() => { setSortMenuOpen(false); refreshFeed(() => setSortBy(option.value)); }}>{option.label}</button>)}</div>}</div>}
           </div>

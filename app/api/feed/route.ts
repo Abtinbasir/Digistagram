@@ -67,6 +67,7 @@ export async function GET(request: NextRequest) {
   const query = (params.get("q") ?? "").trim().slice(0, 120);
   const requestedMin = Number(params.get("min") ?? 0);
   const requestedMax = Number(params.get("max") ?? 100_000_000);
+  const excludedIds = new Set((params.get("exclude") ?? "").slice(0, 8_000).split(",").map((id) => id.trim()).filter((id) => id.length > 0 && id.length <= 80).slice(0, 200));
   if (!Number.isFinite(requestedMin) || !Number.isFinite(requestedMax) || requestedMin < 0 || requestedMax < 0) {
     return NextResponse.json({ error: "بازهٔ قیمت معتبر نیست" }, { status: 400 });
   }
@@ -186,7 +187,7 @@ export async function GET(request: NextRequest) {
       const buckets = successful.map(({ interest, query, payload: resultPayload }) => getProducts(resultPayload)
         .filter((product) => {
           const price = Number(product.price_toman ?? 0);
-          return price >= minPrice && price <= maxPrice;
+          return price >= minPrice && price <= maxPrice && !excludedIds.has(String(product.id));
         })
         .map((product) => ({ ...product, interest_id: interest.id, discovery_label: queryLabels[query] ?? query })));
       const interleaved: Product[] = [];
