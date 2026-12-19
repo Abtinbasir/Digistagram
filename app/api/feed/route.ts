@@ -1,0 +1,125 @@
+import { NextRequest, NextResponse } from "next/server";
+
+const MCP_URL = process.env.DIGIKALA_MCP_URL ?? "https://digikala-mcp.mmdju.workers.dev/mcp";
+
+type Product = {
+  id: string | number;
+  title: string;
+  price_toman?: number;
+  price_before_toman?: number;
+  discount_percent?: number;
+  rating_stars?: number;
+  rating_count?: number;
+  seller?: string | { name?: string };
+  image?: string;
+  url?: string;
+  badges?: string[];
+};
+
+function decodeMcpBody(raw: string) {
+  const candidates = raw
+    .split("\n")
+    .filter((line) => line.startsWith("data:"))
+    .map((line) => line.slice(5).trim());
+  const body = candidates.at(-1) ?? raw;
+  return JSON.parse(body);
+}
+
+function extractPayload(response: Record<string, unknown>) {
+  const result = (response.result ?? response) as Record<string, unknown>;
+  if (result.isError) {
+    const content = result.content as Array<{ text?: string }> | undefined;
+    throw new Error(content?.[0]?.text ?? "جست‌وجوی دیجی‌کالا ناموفق بود");
+  }
+  if (result.structuredContent && typeof result.structuredContent === "object") return result.structuredContent;
+  const content = result.content as Array<{ text?: string }> | undefined;
+  if (content?.[0]?.text) {
+    try { return JSON.parse(content[0].text); } catch { /* handled below */ }
+  }
+  return result;
+}
+
+async function callTool(name: string, args: Record<string, unknown>) {
+  const response = await fetch(MCP_URL, {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: Date.now(), method: "tools/call", params: { name, arguments: args } }),
+    next: { revalidate: 45 },
+    signal: AbortSignal.timeout(25000),
+  });
+  if (!response.ok) throw new Error(`Digikala service returned ${response.status}`);
+  return extractPayload(decodeMcpBody(await response.text())) as Record<string, unknown>;
+}
+
+function getProducts(payload: Record<string, unknown>): Product[] {
+  const items = payload.items ?? payload.products;
+  return Array.isArray(items) ? items as Product[] : [];
+}
+
+export async function GET(request: NextRequest) {
+  const params = request.nextUrl.searchParams;
+  const requestedPage = Number(params.get("page") ?? 1);
+  const page = Number.isInteger(requestedPage) && requestedPage > 0 ? Math.min(requestedPage, 100) : 1;
+  const category = params.get("category") ?? "همه";
+  const query = (params.get("q") ?? "").trim().slice(0, 120);
+  const requestedMin = Number(params.get("min") ?? 0);
+  const requestedMax = Number(params.get("max") ?? 100_000_000);
+  if (!Number.isFinite(requestedMin) || !Number.isFinite(requestedMax) || requestedMin < 0 || requestedMax < 0) {
+    return NextResponse.json({ error: "بازهٔ قیمت معتبر نیست" }, { status: 400 });
+  }
+  const minPrice = Math.min(requestedMin, requestedMax);
+  const maxPrice = Math.max(requestedMin, requestedMax);
+  const dealsOnly = params.get("deals") === "true";
+  const sortValues = new Set(["relevance", "popular", "newest", "best_selling", "cheapest", "expensive", "fastest", "buyers_choice", "featured", "biggest_discount"]);
+  const requestedSort = params.get("sort") ?? (dealsOnly ? "biggest_discount" : "popular");
+  const sort = sortValues.has(requestedSort) ? requestedSort : "popular";
+  const args: Record<string, unknown> = { page, limit: 20 };
+  if (minPrice > 0) args.min_price_toman = minPrice;
+  if (maxPrice < 1_000_000_000) args.max_price_toman = maxPrice;
+
+  try {
+    let payload: Record<string, unknown>;
+    if ((category === "همه" && !query) || dealsOnly) {
+      // best_selling is a single unpaged shelf; the main incredible-offers list is paged.
+      payload = await callTool("incredible_offers", {
+        ...args,
+        section: "incredible",
+        sort,
+      });
+    } else {
+      const categoryQueries: Record<string, string> = {
+        "همه": "",
+        "موبایل": "گوشی موبایل",
+        "دیجیتال": "کالای دیجیتال",
+        "خانه": "خانه و آشپزخانه",
+        "زیبایی": "آرایشی بهداشتی",
+        "مد و پوشاک": "مد و پوشاک",
+      };
+      payload = await callTool("search_digikala", {
+        ...args,
+        query: query || categoryQueries[category] || category,
+        sort,
+      });
+    }
+
+    const items = [...new Map(getProducts(payload).filter((product) => {
+      const price = Number(product.price_toman ?? 0);
+      return price >= minPrice && price <= maxPrice;
+    }).map((product) => [String(product.id), product])).values()];
+    const totalPages = Number(payload.total_pages ?? 0);
+    return NextResponse.json({
+      items,
+      page,
+      hasMore: Number.isFinite(totalPages) && totalPages > page && items.length > 0,
+      source: "digikala",
+    }, { headers: { "Cache-Control": "s-maxage=45, stale-while-revalidate=180" } });
+  } catch (error) {
+    return NextResponse.json({
+      items: [],
+      page,
+      hasMore: false,
+      source: "digikala",
+      error: error instanceof Error ? error.message : "دریافت محصولات ناموفق بود",
+    }, { status: 502 });
+  }
+}
