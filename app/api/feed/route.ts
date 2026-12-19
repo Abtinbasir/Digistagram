@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { interestOptions, type FeedPriority } from "@/lib/interests";
 
 const MCP_URL = process.env.DIGIKALA_MCP_URL ?? "https://digikala-mcp.mmdju.workers.dev/mcp";
 
@@ -14,6 +15,7 @@ type Product = {
   image?: string;
   url?: string;
   badges?: string[];
+  interest_id?: string;
 };
 
 function decodeMcpBody(raw: string) {
@@ -70,6 +72,7 @@ export async function GET(request: NextRequest) {
   const minPrice = Math.min(requestedMin, requestedMax);
   const maxPrice = Math.max(requestedMin, requestedMax);
   const dealsOnly = params.get("deals") === "true";
+  const mode = params.get("mode") === "for-you" ? "for-you" : "home";
   const sortValues = new Set(["relevance", "popular", "newest", "best_selling", "cheapest", "expensive", "fastest", "buyers_choice", "featured", "biggest_discount"]);
   const requestedSort = params.get("sort") ?? (dealsOnly ? "biggest_discount" : "popular");
   const sort = sortValues.has(requestedSort) ? requestedSort : "popular";
@@ -79,6 +82,50 @@ export async function GET(request: NextRequest) {
 
   try {
     let payload: Record<string, unknown>;
+    if (mode === "for-you") {
+      const requestedInterestIds = (params.get("interests") ?? "").split(",").filter(Boolean);
+      const selected = interestOptions.filter((interest) => requestedInterestIds.includes(interest.id)).slice(0, 5);
+      if (selected.length === 0) {
+        return NextResponse.json({ error: "برای فید شخصی، علاقه‌ای انتخاب نشده است" }, { status: 400 });
+      }
+      const priority = params.get("priority") as FeedPriority;
+      const interestSort = priority === "affordable" ? "cheapest" : priority === "discounts" ? "biggest_discount" : "popular";
+      const results = await Promise.allSettled(selected.map(async (interest) => ({
+        interest,
+        payload: await callTool("search_digikala", {
+          ...args,
+          query: interest.query,
+          sort: interestSort,
+        }),
+      })));
+      const successful = results.flatMap((result) => result.status === "fulfilled" ? [result.value] : []);
+      if (successful.length === 0) {
+        const failure = results.find((result) => result.status === "rejected");
+        throw failure?.status === "rejected" ? failure.reason : new Error("پیشنهادهای شخصی دریافت نشدند");
+      }
+      const buckets = successful.map(({ interest, payload: resultPayload }) => getProducts(resultPayload)
+        .filter((product) => {
+          const price = Number(product.price_toman ?? 0);
+          return price >= minPrice && price <= maxPrice;
+        })
+        .map((product) => ({ ...product, interest_id: interest.id })));
+      const interleaved: Product[] = [];
+      const seen = new Set<string>();
+      for (let index = 0; interleaved.length < 20 && buckets.some((bucket) => index < bucket.length); index++) {
+        for (const bucket of buckets) {
+          const product = bucket[index];
+          if (product && !seen.has(String(product.id))) {
+            seen.add(String(product.id));
+            interleaved.push(product);
+          }
+          if (interleaved.length >= 20) break;
+        }
+      }
+      const hasMore = successful.some(({ payload: resultPayload }) => Number(resultPayload.total_pages ?? 0) > page);
+      return NextResponse.json({ items: interleaved, page, hasMore: hasMore && interleaved.length > 0, source: "digikala" }, {
+        headers: { "Cache-Control": "s-maxage=45, stale-while-revalidate=180" },
+      });
+    }
     if ((category === "همه" && !query) || dealsOnly) {
       // best_selling is a single unpaged shelf; the main incredible-offers list is paged.
       payload = await callTool("incredible_offers", {
@@ -102,10 +149,16 @@ export async function GET(request: NextRequest) {
       });
     }
 
+    const categoryInterest: Record<string, string> = {
+      "موبایل": "mobile",
+      "خانه": "home",
+      "زیبایی": "beauty",
+      "مد و پوشاک": "fashion",
+    };
     const items = [...new Map(getProducts(payload).filter((product) => {
       const price = Number(product.price_toman ?? 0);
       return price >= minPrice && price <= maxPrice;
-    }).map((product) => [String(product.id), product])).values()];
+    }).map((product) => [String(product.id), categoryInterest[category] ? { ...product, interest_id: categoryInterest[category] } : product])).values()];
     const totalPages = Number(payload.total_pages ?? 0);
     return NextResponse.json({
       items,
