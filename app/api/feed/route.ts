@@ -17,6 +17,7 @@ type Product = {
   badges?: string[];
   interest_id?: string;
   discovery_label?: string;
+  discovery_query?: string;
 };
 
 function decodeMcpBody(raw: string) {
@@ -90,23 +91,39 @@ export async function GET(request: NextRequest) {
       if (selected.length === 0) {
         return NextResponse.json({ error: "برای فید شخصی، علاقه‌ای انتخاب نشده است" }, { status: 400 });
       }
+      let requestedAffinity: Record<string, unknown> = {};
+      try {
+        const parsed = JSON.parse(params.get("query-affinity") ?? "{}");
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) requestedAffinity = parsed as Record<string, unknown>;
+      } catch { /* Ignore invalid client-side preference data. */ }
+      const affinity = new Map<string, number>();
+      for (const interest of selected) {
+        for (const query of interest.queries) {
+          const key = `${interest.id}:${query}`;
+          const score = requestedAffinity[key];
+          if (typeof score === "number" && Number.isFinite(score)) affinity.set(key, Math.max(-8, Math.min(8, score)));
+        }
+      }
       const priority = params.get("priority") as FeedPriority;
       const interestSort = priority === "affordable" ? "cheapest" : priority === "discounts" ? "biggest_discount" : "popular";
-      const queryTargets = selected.map((interest) => ({ interest, query: interest.queries[0] ?? interest.query }));
-      for (let variant = 1; queryTargets.length < 8; variant++) {
-        let added = false;
-        for (const interest of selected) {
-          const query = interest.queries[variant];
-          if (!query) continue;
-          queryTargets.push({ interest, query });
-          added = true;
-          if (queryTargets.length >= 8) break;
-        }
-        if (!added) break;
+      const queryTargets: Array<{ interest: typeof selected[number]; query: string; affinity: number }> = [];
+      const perInterestCount = new Map<string, number>();
+      const candidates = selected.flatMap((interest, interestRank) => interest.queries.map((query, queryRank) => ({
+          interest,
+          query,
+          affinity: affinity.get(`${interest.id}:${query}`) ?? 0,
+          score: (affinity.get(`${interest.id}:${query}`) ?? 0) * 1.25 + (selected.length - interestRank) * 0.12 + (queryRank === 0 ? 0.35 : 0),
+        }))).sort((a, b) => b.score - a.score || a.query.localeCompare(b.query));
+      for (const candidate of candidates) {
+        if (queryTargets.length >= 8) break;
+        if ((perInterestCount.get(candidate.interest.id) ?? 0) >= 3) continue;
+        queryTargets.push(candidate);
+        perInterestCount.set(candidate.interest.id, (perInterestCount.get(candidate.interest.id) ?? 0) + 1);
       }
-      const results = await Promise.allSettled(queryTargets.map(async ({ interest, query }) => ({
+      const results = await Promise.allSettled(queryTargets.map(async ({ interest, query, affinity: queryScore }) => ({
         interest,
         query,
+        affinity: queryScore,
         payload: await callTool("search_digikala", {
           ...args,
           query,
@@ -184,22 +201,40 @@ export async function GET(request: NextRequest) {
         "بازی فکری کودک": "بازی‌های فکری",
         "کالسکه کودک": "کالسکه و لوازم کودک",
       };
-      const buckets = successful.map(({ interest, query, payload: resultPayload }) => getProducts(resultPayload)
-        .filter((product) => {
-          const price = Number(product.price_toman ?? 0);
-          return price >= minPrice && price <= maxPrice && !excludedIds.has(String(product.id));
-        })
-        .map((product) => ({ ...product, interest_id: interest.id, discovery_label: queryLabels[query] ?? query })));
+      const weightedBuckets = successful.map(({ interest, query, affinity: queryScore, payload: resultPayload }) => ({
+        products: getProducts(resultPayload)
+          .filter((product) => {
+            const price = Number(product.price_toman ?? 0);
+            return price >= minPrice && price <= maxPrice && !excludedIds.has(String(product.id));
+          })
+          .map((product) => ({ ...product, interest_id: interest.id, discovery_label: queryLabels[query] ?? query, discovery_query: query })),
+        weight: Math.max(0.55, Math.min(2.5, 1 + queryScore * 0.22)),
+        cursor: 0,
+      }));
       const interleaved: Product[] = [];
       const seen = new Set<string>();
-      for (let index = 0; interleaved.length < 20 && buckets.some((bucket) => index < bucket.length); index++) {
-        for (const bucket of buckets) {
-          const product = bucket[index];
-          if (product && !seen.has(String(product.id))) {
-            seen.add(String(product.id));
-            interleaved.push(product);
-          }
-          if (interleaved.length >= 20) break;
+      // Give every selected discovery path a first chance, then let stronger signals
+      // earn more slots while keeping a visible mix of the user's other interests.
+      for (const bucket of weightedBuckets) {
+        const product = bucket.products[bucket.cursor++];
+        if (product && !seen.has(String(product.id))) {
+          seen.add(String(product.id));
+          interleaved.push(product);
+        }
+      }
+      while (interleaved.length < 20) {
+        let nextBucket: typeof weightedBuckets[number] | undefined;
+        let bestScore = Number.POSITIVE_INFINITY;
+        for (const bucket of weightedBuckets) {
+          if (bucket.cursor >= bucket.products.length) continue;
+          const score = bucket.cursor / bucket.weight;
+          if (score < bestScore) { bestScore = score; nextBucket = bucket; }
+        }
+        if (!nextBucket) break;
+        const product = nextBucket.products[nextBucket.cursor++];
+        if (!seen.has(String(product.id))) {
+          seen.add(String(product.id));
+          interleaved.push(product);
         }
       }
       const hasMore = successful.some(({ payload: resultPayload }) => Number(resultPayload.total_pages ?? 0) > page);

@@ -24,9 +24,10 @@ type Product = {
   badges?: string[];
   interest_id?: InterestId;
   discovery_label?: string;
+  discovery_query?: string;
 };
 
-type UserSignal = { productId: string; interestId?: InterestId; kind: "like" | "save" | "dismiss" | "click"; at: number };
+type UserSignal = { productId: string; interestId?: InterestId; query?: string; kind: "like" | "save" | "dismiss" | "click"; at: number };
 type View = "home" | "saved";
 
 const categories = ["همه", "موبایل", "دیجیتال", "خانه", "زیبایی", "مد و پوشاک"];
@@ -184,22 +185,34 @@ export default function HomePage() {
   const savedIds = useMemo(() => new Set(savedProducts.map((product) => String(product.id))), [savedProducts]);
   const dismissedIdsKey = userSignals.filter((signal) => signal.kind === "dismiss").map((signal) => signal.productId).join(",");
   const dismissedIds = useMemo(() => new Set(dismissedIdsKey ? dismissedIdsKey.split(",") : []), [dismissedIdsKey]);
-  const rankedInterestIds = useMemo(() => {
-    if (!profile) return [];
-    const score = new Map<InterestId, number>();
+  const learning = useMemo(() => {
+    if (!profile) return { interests: [] as InterestId[], queries: {} as Record<string, number> };
+    const interestScores = new Map<InterestId, number>();
+    const queryScores = new Map<string, number>();
+    const now = Date.now();
     for (const signal of userSignals) {
       if (!signal.interestId) continue;
-      const weight = signal.kind === "save" ? 3 : signal.kind === "like" ? 2 : signal.kind === "click" ? 1 : -1;
-      score.set(signal.interestId, (score.get(signal.interestId) ?? 0) + weight);
+      const baseWeight = signal.kind === "save" ? 4 : signal.kind === "like" ? 2.5 : signal.kind === "click" ? 0.75 : -2;
+      const ageDays = Math.max(0, (now - signal.at) / 86_400_000);
+      const weight = baseWeight * Math.pow(0.5, ageDays / 30);
+      interestScores.set(signal.interestId, (interestScores.get(signal.interestId) ?? 0) + weight);
+      if (signal.query && interestOptions.some((interest) => interest.id === signal.interestId && interest.queries.includes(signal.query!))) {
+        const key = `${signal.interestId}:${signal.query}`;
+        queryScores.set(key, (queryScores.get(key) ?? 0) + weight);
+      }
     }
-    return [...profile.interests].sort((a, b) => (score.get(b) ?? 0) - (score.get(a) ?? 0));
+    return {
+      interests: [...profile.interests].sort((a, b) => (interestScores.get(b) ?? 0) - (interestScores.get(a) ?? 0)),
+      queries: Object.fromEntries([...queryScores].map(([key, score]) => [key, Math.round(score * 100) / 100])),
+    };
   }, [profile, userSignals]);
 
   const queryString = useMemo(() => {
     const params = new URLSearchParams({ page: String(page) });
     if (forYouOnly && profile) {
       params.set("mode", "for-you");
-      params.set("interests", rankedInterestIds.join(","));
+      params.set("interests", learning.interests.join(","));
+      params.set("query-affinity", JSON.stringify(learning.queries));
       params.set("min", String(profile.minPrice));
       params.set("max", String(profile.maxPrice));
       params.set("priority", profile.priority);
@@ -212,7 +225,7 @@ export default function HomePage() {
       params.set("sort", sortBy);
     }
     return params.toString();
-  }, [page, category, minPrice, maxPrice, dealsOnly, sortBy, forYouOnly, profile, rankedInterestIds, refreshExclusions]);
+  }, [page, category, minPrice, maxPrice, dealsOnly, sortBy, forYouOnly, profile, learning, refreshExclusions]);
 
   useEffect(() => {
     try {
@@ -225,7 +238,7 @@ export default function HomePage() {
       const lastView = window.localStorage.getItem("digistagram:last-view:v1");
       if (Array.isArray(saved)) setSavedProducts(saved);
       if (Array.isArray(liked)) setLikedIds(new Set(liked.map(String)));
-      if (Array.isArray(signals)) setUserSignals(signals.filter((signal) => signal && typeof signal.productId === "string").slice(-300));
+      if (Array.isArray(signals)) setUserSignals(signals.filter((signal) => signal && typeof signal.productId === "string" && ["like", "save", "dismiss", "click"].includes(signal.kind) && Number.isFinite(signal.at)).slice(-300));
       if (lastView === "saved") setActiveTab("saved");
       else if (lastView === "home" || lastView === "forYou") setActiveTab("home");
       if (storedProfile?.version === 1 && Array.isArray(storedProfile.interests) && storedProfile.interests.length >= 3 && storedProfile.interests.every((id: string) => interestOptions.some((interest) => interest.id === id)) && Number.isFinite(storedProfile.minPrice) && Number.isFinite(storedProfile.maxPrice) && feedPriorities.some((item) => item.id === storedProfile.priority)) {
@@ -373,8 +386,8 @@ export default function HomePage() {
     const removing = savedProducts.some((item) => String(item.id) === id);
     setSavedProducts((current) => removing
       ? current.filter((item) => String(item.id) !== id)
-      : [{ ...product, interest_id: undefined }, ...current]);
-    setUserSignals((current) => [...current.filter((signal) => !(signal.productId === id && signal.kind === "save")), ...(removing ? [] : [{ productId: id, interestId: product.interest_id, kind: "save" as const, at: Date.now() }])].slice(-300));
+      : [product, ...current]);
+    setUserSignals((current) => [...current.filter((signal) => !(signal.productId === id && signal.kind === "save")), ...(removing ? [] : [{ productId: id, interestId: product.interest_id, query: product.discovery_query, kind: "save" as const, at: Date.now() }])].slice(-300));
   }
 
   function toggleLiked(product: Product) {
@@ -385,19 +398,19 @@ export default function HomePage() {
       next.has(id) ? next.delete(id) : next.add(id);
       return next;
     });
-    setUserSignals((current) => [...current.filter((signal) => !(signal.productId === id && signal.kind === "like")), ...(removing ? [] : [{ productId: id, interestId: product.interest_id, kind: "like" as const, at: Date.now() }])].slice(-300));
+    setUserSignals((current) => [...current.filter((signal) => !(signal.productId === id && signal.kind === "like")), ...(removing ? [] : [{ productId: id, interestId: product.interest_id, query: product.discovery_query, kind: "like" as const, at: Date.now() }])].slice(-300));
   }
 
   function dismissProduct(product: Product) {
     const id = String(product.id);
-    setUserSignals((current) => [...current.filter((signal) => !(signal.productId === id && signal.kind === "dismiss")), { productId: id, interestId: product.interest_id, kind: "dismiss" as const, at: Date.now() }].slice(-300));
+    setUserSignals((current) => [...current.filter((signal) => !(signal.productId === id && signal.kind === "dismiss")), { productId: id, interestId: product.interest_id, query: product.discovery_query, kind: "dismiss" as const, at: Date.now() }].slice(-300));
     setProducts((current) => current.filter((item) => String(item.id) !== id));
   }
 
   function recordProductClick(product: Product) {
     if (!product.interest_id) return;
     const id = String(product.id);
-    setUserSignals((current) => [...current.filter((signal) => !(signal.productId === id && signal.kind === "click")), { productId: id, interestId: product.interest_id, kind: "click" as const, at: Date.now() }].slice(-300));
+    setUserSignals((current) => [...current.filter((signal) => !(signal.productId === id && signal.kind === "click")), { productId: id, interestId: product.interest_id, query: product.discovery_query, kind: "click" as const, at: Date.now() }].slice(-300));
   }
 
   function selectCategory(item: string) {
