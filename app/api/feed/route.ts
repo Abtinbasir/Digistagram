@@ -44,20 +44,47 @@ function extractPayload(response: Record<string, unknown>) {
 }
 
 async function callTool(name: string, args: Record<string, unknown>) {
-  const response = await fetch(MCP_URL, {
-    method: "POST",
-    headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
-    body: JSON.stringify({ jsonrpc: "2.0", id: Date.now(), method: "tools/call", params: { name, arguments: args } }),
-    next: { revalidate: 45 },
-    signal: AbortSignal.timeout(25000),
-  });
-  if (!response.ok) throw new Error(`Digikala service returned ${response.status}`);
-  return extractPayload(decodeMcpBody(await response.text())) as Record<string, unknown>;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const response = await fetch(MCP_URL, {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: Date.now() + attempt, method: "tools/call", params: { name, arguments: args } }),
+      next: { revalidate: 45 },
+      signal: AbortSignal.timeout(25000),
+    });
+    if (response.status === 429 && attempt === 0) {
+      const retryAfter = Number(response.headers.get("retry-after"));
+      const delay = Number.isFinite(retryAfter) && retryAfter > 0 ? Math.min(retryAfter * 1000, 1200) : 450;
+      await new Promise((resolve) => setTimeout(resolve, delay));
+      continue;
+    }
+    if (response.status === 429) throw new Error("سرویس محصولات فعلاً درخواست‌های زیادی دریافت کرده؛ کمی بعد دوباره تلاش کن.");
+    if (!response.ok) throw new Error(`Digikala service returned ${response.status}`);
+    return extractPayload(decodeMcpBody(await response.text())) as Record<string, unknown>;
+  }
+  throw new Error("دریافت محصولات ناموفق بود");
 }
 
 function getProducts(payload: Record<string, unknown>): Product[] {
   const items = payload.items ?? payload.products;
   return Array.isArray(items) ? items as Product[] : [];
+}
+
+async function settleWithConcurrency<T, R>(items: T[], concurrency: number, mapper: (item: T) => Promise<R>) {
+  const results = new Array<PromiseSettledResult<R>>(items.length);
+  let nextIndex = 0;
+  async function runWorker() {
+    while (nextIndex < items.length) {
+      const index = nextIndex++;
+      try {
+        results[index] = { status: "fulfilled", value: await mapper(items[index]) };
+      } catch (reason) {
+        results[index] = { status: "rejected", reason };
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, runWorker));
+  return results;
 }
 
 export async function GET(request: NextRequest) {
@@ -120,7 +147,7 @@ export async function GET(request: NextRequest) {
         queryTargets.push(candidate);
         perInterestCount.set(candidate.interest.id, (perInterestCount.get(candidate.interest.id) ?? 0) + 1);
       }
-      const results = await Promise.allSettled(queryTargets.map(async ({ interest, query, affinity: queryScore }) => ({
+      const results = await settleWithConcurrency(queryTargets, 3, async ({ interest, query, affinity: queryScore }) => ({
         interest,
         query,
         affinity: queryScore,
@@ -129,7 +156,7 @@ export async function GET(request: NextRequest) {
           query,
           sort: interestSort,
         }),
-      })));
+      }));
       const successful = results.flatMap((result) => result.status === "fulfilled" ? [result.value] : []);
       if (successful.length === 0) {
         const failure = results.find((result) => result.status === "rejected");

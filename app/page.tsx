@@ -557,10 +557,11 @@ export default function HomePage() {
               return <ProductCard key={id} product={product} index={index} saved={savedIds.has(id)} liked={likedIds.has(id)} onSave={() => toggleSaved(product)} onLike={() => toggleLiked(product)} onProductClick={() => recordProductClick(product)} onDismiss={forYouOnly ? () => dismissProduct(product) : undefined} personalized={forYouOnly} />;
             })}
             {!savedOnly && loading && <div className="loading-state"><span className="spinner" />{forYouOnly ? "داریم پیشنهادهای مناسب تو رو پیدا می‌کنیم…" : "داریم پیشنهادهای تازه رو پیدا می‌کنیم…"}</div>}
-            {!savedOnly && !loading && error && <div className="empty-state"><div className="empty-icon"><CircleHelp size={24} /></div><h3>فعلاً نتونستیم محصولات رو بگیریم</h3><p>{error}</p><button onClick={() => { setHasMore(true); setRetryCount((value) => value + 1); }}>تلاش دوباره</button></div>}
+            {!savedOnly && !loading && error && visibleProducts.length === 0 && <div className="empty-state"><div className="empty-icon"><CircleHelp size={24} /></div><h3>فعلاً نتونستیم محصولات رو بگیریم</h3><p>{error}</p><button onClick={() => { setHasMore(true); setRetryCount((value) => value + 1); }}>تلاش دوباره</button></div>}
+            {!savedOnly && !loading && error && visibleProducts.length > 0 && <div className="feed-error-state" role="alert"><span>بارگذاری پیشنهادهای بعدی ناموفق بود.</span><small>{error}</small><button onClick={() => { setHasMore(true); setRetryCount((value) => value + 1); }}>تلاش دوباره</button></div>}
             {!loading && !error && visibleProducts.length === 0 && <div className="empty-state"><div className="empty-icon"><Sparkles size={24} /></div><h3>{savedOnly ? "هنوز محصولی ذخیره نکردی" : forYouOnly ? "فعلاً پیشنهاد تازه‌ای برایت پیدا نشد" : "توی این بازه محصولی پیدا نشد"}</h3><p>{savedOnly ? "برای نگه‌داشتن محصول، روی آیکن ذخیره در کارت بزن." : forYouOnly ? "کمی بعد دوباره سر بزن؛ پیشنهادهای تازه به فیدت اضافه می‌شن." : "محدودهٔ قیمت رو کمی بازتر کن یا دستهٔ دیگه‌ای رو ببین."}</p>{!savedOnly && !forYouOnly && <button onClick={() => { setDraftMin(0); setDraftMax(priceCeiling); refreshFeed(() => { setMinPrice(0); setMaxPrice(priceCeiling); }); }}>نمایش همهٔ قیمت‌ها</button>}</div>}
             {!savedOnly && <div ref={sentinel} className="feed-sentinel" />}
-            {!savedOnly && !loading && visibleProducts.length > 0 && !hasMore && <div className="end-message">همهٔ پیشنهادهای این صفحه رو دیدی <span>✦</span></div>}
+            {!savedOnly && !loading && !error && visibleProducts.length > 0 && !hasMore && <div className="end-message">همهٔ پیشنهادهای این صفحه رو دیدی <span>✦</span></div>}
           </div>
         </section>
 
