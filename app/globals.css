@@ -38,3 +38,23 @@
 .filter-sheet-actions .cancel-filters{border:1px solid #e9ebef;background:#fff;color:#777c86;padding:0 18px}
 .filter-sheet-actions .apply-filter{flex:1;justify-content:center;font-size:12px}
 @media(min-width:761px){.filter-sheet-backdrop{display:none}}
+
+/* Compact two-action floating navigation island */
+@media(max-width:760px){
+  body{padding-bottom:92px}
+  .mobile-nav{
+    position:fixed;z-index:30;left:50%;right:auto;bottom:calc(12px + env(safe-area-inset-bottom));
+    transform:translateX(-50%);width:min(248px,calc(100vw - 36px));height:64px;
+    padding:6px;display:flex;align-items:stretch;justify-content:space-between;gap:6px;
+    border:1px solid #ffffffd9;border-radius:23px;background:rgba(255,255,255,.9);
+    box-shadow:0 10px 34px #20283820,0 2px 8px #2028380c;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)
+  }
+  .mobile-nav button{
+    position:relative;flex:1;min-width:0;height:100%;border:0;border-radius:16px;background:transparent;
+    color:#888d97;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+    font-size:10px;font-weight:600;transition:background .18s ease,color .18s ease,transform .18s ease
+  }
+  .mobile-nav button.active{background:#fff0f2;color:var(--red);font-weight:800}
+  .mobile-nav button:active{transform:scale(.97)}
+  .mobile-nav-count{position:absolute;top:3px;right:calc(50% - 25px);min-width:16px;height:16px;padding:0 4px;border:2px solid #fff;border-radius:99px;background:var(--red);color:#fff;display:grid;place-items:center;font-size:8px;line-height:1}
+}

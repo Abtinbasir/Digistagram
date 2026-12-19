@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDownUp, ArrowLeft, Bookmark, Check, ChevronDown, CircleHelp, Compass, Heart,
-  Home, LayoutGrid, Search, SlidersHorizontal, Sparkles, Tag, X,
+  Home, Search, SlidersHorizontal, Sparkles, Tag, X,
 } from "lucide-react";
 
 type Product = {
@@ -266,12 +266,6 @@ export default function HomePage() {
     setMobileFiltersOpen(false);
   }
 
-  function focusSearch() {
-    returnToFeed();
-    window.scrollTo({ top: 0, behavior: "smooth" });
-    window.setTimeout(() => document.querySelector<HTMLInputElement>(".search-box input")?.focus(), 250);
-  }
-
   const visibleProducts = savedOnly
     ? savedProducts.filter((product) => Number(product.price_toman ?? 0) >= minPrice && Number(product.price_toman ?? 0) <= maxPrice)
     : products;
@@ -355,9 +349,7 @@ export default function HomePage() {
         </aside>
       </div>
       <nav className="mobile-nav" aria-label="منوی اصلی موبایل">
-        <button className={!savedOnly && category === "همه" && !query ? "active" : ""} aria-current={!savedOnly && category === "همه" && !query ? "page" : undefined} onClick={returnToFeed}><Home size={20} /><span>خانه</span></button>
-        <button className={!savedOnly && category !== "همه" ? "active" : ""} aria-current={!savedOnly && category !== "همه" ? "page" : undefined} onClick={() => { returnToFeed(); document.querySelector(".category-tabs")?.scrollIntoView({ behavior: "smooth", block: "center" }); }}><LayoutGrid size={20} /><span>دسته‌ها</span></button>
-        <button className={query ? "active" : ""} aria-current={query ? "page" : undefined} onClick={focusSearch}><Search size={20} /><span>جست‌وجو</span></button>
+        <button className={!savedOnly ? "active" : ""} aria-current={!savedOnly ? "page" : undefined} onClick={returnToFeed}><Home size={20} /><span>خانه</span></button>
         <button className={savedOnly ? "active" : ""} aria-current={savedOnly ? "page" : undefined} onClick={() => setSavedOnly(true)}><Bookmark size={20} /><span>ذخیره‌ها</span>{savedIds.size > 0 && <b className="mobile-nav-count">{formatPrice(savedIds.size)}</b>}</button>
       </nav>
       {mobileFiltersOpen && <div className="filter-sheet-backdrop" onClick={() => setMobileFiltersOpen(false)}>
