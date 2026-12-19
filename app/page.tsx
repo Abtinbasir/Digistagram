@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDownUp, ArrowLeft, Bookmark, Check, ChevronDown, CircleHelp, Compass, Heart,
-  Home, Search, SlidersHorizontal, Sparkles, Tag,
+  Home, LayoutGrid, Search, SlidersHorizontal, Sparkles, Tag, X,
 } from "lucide-react";
 
 type Product = {
@@ -84,6 +84,8 @@ export default function HomePage() {
   const [maxPrice, setMaxPrice] = useState(100_000_000);
   const [draftMin, setDraftMin] = useState(0);
   const [draftMax, setDraftMax] = useState(100_000_000);
+  const [draftCategory, setDraftCategory] = useState("همه");
+  const [draftSortBy, setDraftSortBy] = useState("popular");
   const [dealsOnly, setDealsOnly] = useState(false);
   const [sortBy, setSortBy] = useState("popular");
   const [sortMenuOpen, setSortMenuOpen] = useState(false);
@@ -238,6 +240,38 @@ export default function HomePage() {
     refreshFeed(() => setSavedOnly(false));
   }
 
+  function openMobileFilters() {
+    setDraftMin(minPrice);
+    setDraftMax(maxPrice);
+    setDraftCategory(category);
+    setDraftSortBy(sortBy);
+    setMobileFiltersOpen(true);
+  }
+
+  function applyMobileFilters() {
+    const low = Math.max(0, Math.min(draftMin, draftMax));
+    const high = Math.min(priceCeiling, Math.max(draftMin, draftMax));
+    setDraftMin(low);
+    setDraftMax(high);
+    refreshFeed(() => {
+      setMinPrice(low);
+      setMaxPrice(high);
+      setCategory(draftCategory);
+      setSortBy(draftSortBy);
+      setQuery("");
+      setSearchText("");
+      setDealsOnly(false);
+      setSavedOnly(false);
+    });
+    setMobileFiltersOpen(false);
+  }
+
+  function focusSearch() {
+    returnToFeed();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.setTimeout(() => document.querySelector<HTMLInputElement>(".search-box input")?.focus(), 250);
+  }
+
   const visibleProducts = savedOnly
     ? savedProducts.filter((product) => Number(product.price_toman ?? 0) >= minPrice && Number(product.price_toman ?? 0) <= maxPrice)
     : products;
@@ -284,7 +318,7 @@ export default function HomePage() {
 
           <div className="feed-toolbar">
             <div className="feed-title"><div><span className="live-dot"/><h2>{savedOnly ? "ذخیره‌شده‌ها" : query ? `نتایج «${query}»` : dealsOnly ? "تخفیف‌های داغ" : "پیشنهادهای امروز"}</h2></div><p>{savedOnly ? "محصولاتی که برای بعد نگه داشتی" : "محصولاتی که ارزش دیدن دارن"}</p></div>
-            <button className="mobile-filter-toggle" onClick={() => setMobileFiltersOpen(!mobileFiltersOpen)}><SlidersHorizontal size={16} /> فیلتر قیمت</button>
+            <button className="mobile-filter-toggle" onClick={openMobileFilters}><SlidersHorizontal size={16} /> فیلتر و مرتب‌سازی</button>
             {!savedOnly && <div className="sort-control"><button className="sort-button" aria-expanded={sortMenuOpen} onClick={() => setSortMenuOpen((value) => !value)}><ArrowDownUp size={15} /> {sortLabel} <ChevronDown size={14} /></button>{sortMenuOpen && <div className="sort-menu">{sortOptions.map((option) => <button key={option.value} className={sortBy === option.value ? "selected" : ""} onClick={() => { setSortMenuOpen(false); refreshFeed(() => setSortBy(option.value)); }}>{option.label}</button>)}</div>}</div>}
           </div>
 
@@ -293,7 +327,7 @@ export default function HomePage() {
             <button className={`deal-tab ${dealsOnly ? "selected" : ""}`} onClick={() => refreshFeed(() => { const next = !dealsOnly; setDealsOnly(next); setSortBy(next ? "biggest_discount" : "popular"); setSavedOnly(false); setCategory("همه"); setQuery(""); })}><Tag size={14} /> تخفیف‌دارها</button>
           </div>
 
-          <section className={`price-filter ${mobileFiltersOpen ? "show-mobile" : ""}`} aria-label="فیلتر بازه قیمت">
+          <section className="price-filter" aria-label="فیلتر بازه قیمت">
             <div className="filter-heading"><div className="filter-icon"><SlidersHorizontal size={17} /></div><div><strong>محدودهٔ قیمت</strong><span>محصولات رو با بودجه‌ات هماهنگ کن</span></div><button onClick={() => { setDraftMin(0); setDraftMax(priceCeiling); refreshFeed(() => { setMinPrice(0); setMaxPrice(priceCeiling); }); }} className="reset-button">پاک کردن</button></div>
             <div className="price-inputs"><label><span>از</span><input inputMode="numeric" value={draftMin ? formatPrice(draftMin) : "۰"} onChange={(e) => setDraftMin(parsePrice(e.target.value))} /><small>تومان</small></label><span className="range-divider">تا</span><label><span>تا</span><input inputMode="numeric" value={formatPrice(draftMax)} onChange={(e) => setDraftMax(Math.min(priceCeiling, parsePrice(e.target.value)))} /><small>تومان</small></label><button onClick={applyPrice} className="apply-filter">اعمال فیلتر <Check size={15} /></button></div>
             <div className="range-wrap"><input aria-label="حداقل قیمت" type="range" min="0" max={priceCeiling} step="500000" value={draftMin} onChange={(e) => setDraftMin(Math.min(Number(e.target.value), draftMax))} /><input aria-label="حداکثر قیمت" type="range" min="0" max={priceCeiling} step="500000" value={draftMax} onChange={(e) => setDraftMax(Math.max(Number(e.target.value), draftMin))} /></div>
@@ -320,7 +354,21 @@ export default function HomePage() {
           <div className="right-note"><span>✳</span><p>قیمت‌ها از دیجی‌کالا دریافت می‌شن و ممکنه تغییر کنن.</p><a href="https://www.digikala.com/" target="_blank" rel="noreferrer">دربارهٔ فید <ArrowLeft size={13} /></a></div>
         </aside>
       </div>
-      <nav className="mobile-nav"><button className={!savedOnly ? "active" : ""} onClick={returnToFeed}><Home size={20} /><span>خانه</span></button><button onClick={() => { returnToFeed(); document.querySelector(".category-tabs")?.scrollIntoView({ behavior: "smooth", block: "center" }); }}><Compass size={20} /><span>اکتشاف</span></button><button onClick={() => setMobileFiltersOpen(true)}><SlidersHorizontal size={20} /><span>فیلتر</span></button><button className={savedOnly ? "active" : ""} onClick={() => setSavedOnly(true)}><Bookmark size={20} /><span>ذخیره‌ها</span></button></nav>
+      <nav className="mobile-nav" aria-label="منوی اصلی موبایل">
+        <button className={!savedOnly && category === "همه" && !query ? "active" : ""} aria-current={!savedOnly && category === "همه" && !query ? "page" : undefined} onClick={returnToFeed}><Home size={20} /><span>خانه</span></button>
+        <button className={!savedOnly && category !== "همه" ? "active" : ""} aria-current={!savedOnly && category !== "همه" ? "page" : undefined} onClick={() => { returnToFeed(); document.querySelector(".category-tabs")?.scrollIntoView({ behavior: "smooth", block: "center" }); }}><LayoutGrid size={20} /><span>دسته‌ها</span></button>
+        <button className={query ? "active" : ""} aria-current={query ? "page" : undefined} onClick={focusSearch}><Search size={20} /><span>جست‌وجو</span></button>
+        <button className={savedOnly ? "active" : ""} aria-current={savedOnly ? "page" : undefined} onClick={() => setSavedOnly(true)}><Bookmark size={20} /><span>ذخیره‌ها</span>{savedIds.size > 0 && <b className="mobile-nav-count">{formatPrice(savedIds.size)}</b>}</button>
+      </nav>
+      {mobileFiltersOpen && <div className="filter-sheet-backdrop" onClick={() => setMobileFiltersOpen(false)}>
+        <section className="filter-sheet" role="dialog" aria-modal="true" aria-labelledby="filter-sheet-title" onClick={(event) => event.stopPropagation()}>
+          <div className="filter-sheet-heading"><div><span>فیدت رو دقیق‌تر کن</span><h2 id="filter-sheet-title">فیلتر و مرتب‌سازی</h2></div><button aria-label="بستن فیلترها" onClick={() => setMobileFiltersOpen(false)}><X size={20} /></button></div>
+          <div className="filter-sheet-section"><strong>دسته‌بندی</strong><div className="filter-sheet-options category-options">{categories.map((item) => <button key={item} className={draftCategory === item ? "selected" : ""} onClick={() => setDraftCategory(item)}>{item}</button>)}</div></div>
+          <div className="filter-sheet-section"><div className="sheet-section-title"><strong>محدودهٔ قیمت</strong><button onClick={() => { setDraftMin(0); setDraftMax(priceCeiling); }}>پاک کردن</button></div><div className="price-inputs"><label><span>از</span><input inputMode="numeric" value={draftMin ? formatPrice(draftMin) : "۰"} onChange={(e) => setDraftMin(parsePrice(e.target.value))} /><small>تومان</small></label><span className="range-divider">تا</span><label><span>تا</span><input inputMode="numeric" value={formatPrice(draftMax)} onChange={(e) => setDraftMax(Math.min(priceCeiling, parsePrice(e.target.value)))} /><small>تومان</small></label></div><div className="range-wrap"><input aria-label="حداقل قیمت" type="range" min="0" max={priceCeiling} step="500000" value={draftMin} onChange={(e) => setDraftMin(Math.min(Number(e.target.value), draftMax))} /><input aria-label="حداکثر قیمت" type="range" min="0" max={priceCeiling} step="500000" value={draftMax} onChange={(e) => setDraftMax(Math.max(Number(e.target.value), draftMin))} /></div><div className="range-labels"><span>۰ تومان</span><span>{formatPrice(priceCeiling)} تومان</span></div></div>
+          <div className="filter-sheet-section"><strong>مرتب‌سازی</strong><div className="filter-sheet-options sort-options">{sortOptions.map((option) => <button key={option.value} className={draftSortBy === option.value ? "selected" : ""} onClick={() => setDraftSortBy(option.value)}>{option.label}</button>)}</div></div>
+          <div className="filter-sheet-actions"><button onClick={() => setMobileFiltersOpen(false)} className="cancel-filters">لغو</button><button onClick={applyMobileFilters} className="apply-filter">نمایش محصولات <Check size={15} /></button></div>
+        </section>
+      </div>}
     </main>
   );
 }
