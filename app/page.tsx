@@ -27,7 +27,7 @@ type Product = {
 };
 
 type UserSignal = { productId: string; interestId?: InterestId; kind: "like" | "save" | "dismiss" | "click"; at: number };
-type View = "home" | "forYou" | "saved";
+type View = "home" | "saved";
 
 const categories = ["همه", "موبایل", "دیجیتال", "خانه", "زیبایی", "مد و پوشاک"];
 const priceCeiling = 300_000_000;
@@ -181,7 +181,7 @@ export default function HomePage() {
   const touchStartYRef = useRef<number | null>(null);
   const pullDistanceRef = useRef(0);
   const savedOnly = activeTab === "saved";
-  const forYouOnly = activeTab === "forYou";
+  const forYouOnly = activeTab === "home" && !query;
 
   const savedIds = useMemo(() => new Set(savedProducts.map((product) => String(product.id))), [savedProducts]);
   const dismissedIdsKey = userSignals.filter((signal) => signal.kind === "dismiss").map((signal) => signal.productId).join(",");
@@ -230,7 +230,8 @@ export default function HomePage() {
       if (Array.isArray(saved)) setSavedProducts(saved);
       if (Array.isArray(liked)) setLikedIds(new Set(liked.map(String)));
       if (Array.isArray(signals)) setUserSignals(signals.filter((signal) => signal && typeof signal.productId === "string").slice(-300));
-      if (lastView === "home" || lastView === "forYou" || lastView === "saved") setActiveTab(lastView);
+      if (lastView === "saved") setActiveTab("saved");
+      else if (lastView === "home" || lastView === "forYou") setActiveTab("home");
       if (storedProfile?.version === 1 && Array.isArray(storedProfile.interests) && storedProfile.interests.length >= 3 && storedProfile.interests.every((id: string) => interestOptions.some((interest) => interest.id === id)) && Number.isFinite(storedProfile.minPrice) && Number.isFinite(storedProfile.maxPrice) && feedPriorities.some((item) => item.id === storedProfile.priority)) {
         setProfile(storedProfile as UserProfile);
         window.localStorage.removeItem(USER_DRAFT_KEY);
@@ -343,7 +344,7 @@ export default function HomePage() {
     const currentlyShownIds = products.map((product) => String(product.id)).slice(0, 200);
     refreshFeed(() => {
       setRefreshExclusions(currentlyShownIds);
-      setActiveTab("forYou");
+      setActiveTab("home");
     });
   }
 
@@ -436,6 +437,11 @@ export default function HomePage() {
   }
 
   function openTab(tab: View) {
+    if (tab === "home") {
+      setQuery("");
+      setSearchText("");
+      window.localStorage.removeItem(SEARCH_DRAFT_KEY);
+    }
     setActiveTab(tab);
     setProducts([]);
     setPage(1);
@@ -452,7 +458,7 @@ export default function HomePage() {
     setMaxPrice(nextProfile.maxPrice);
     setDraftMin(nextProfile.minPrice);
     setDraftMax(nextProfile.maxPrice);
-    openTab("forYou");
+    openTab("home");
   }
 
   function updateProfile(nextProfile: UserProfile) {
@@ -531,7 +537,6 @@ export default function HomePage() {
       <aside className="left-sidebar">
           <div className="side-menu">
             <button className={`side-link ${activeTab === "home" ? "active" : ""}`} onClick={() => openTab("home")}><Home size={19} /><span>خانه</span></button>
-            <button className={`side-link ${forYouOnly ? "active" : ""}`} onClick={() => openTab("forYou")}><Sparkles size={19} /><span>برای تو</span></button>
             <button className={`side-link ${savedOnly ? "active" : ""}`} onClick={() => openTab("saved")}><Bookmark size={19} /><span>ذخیره‌شده‌ها</span><span className="menu-count">{formatPrice(savedIds.size)}</span></button>
           </div>
           {!forYouOnly && <>
@@ -551,7 +556,7 @@ export default function HomePage() {
           </div>}
 
           <div className="feed-toolbar">
-            <div className="feed-title"><div><span className="live-dot"/><h2>{forYouOnly ? "پیشنهادهای مخصوص تو" : savedOnly ? "ذخیره‌شده‌ها" : query ? `نتایج «${query}»` : dealsOnly ? "تخفیف‌های داغ" : "پیشنهادهای امروز"}</h2></div><p>{forYouOnly ? "ترکیبی از علاقه‌ها و اولویت‌هایی که انتخاب کردی" : savedOnly ? "محصولاتی که برای بعد نگه داشتی" : "محصولاتی که ارزش دیدن دارن"}</p></div>
+            <div className="feed-title"><div><span className="live-dot"/><h2>{forYouOnly ? "خانه" : savedOnly ? "ذخیره‌شده‌ها" : query ? `نتایج «${query}»` : dealsOnly ? "تخفیف‌های داغ" : "پیشنهادهای امروز"}</h2></div><p>{forYouOnly ? "پیشنهادهایی بر اساس سلیقه و اولویت تو" : savedOnly ? "محصولاتی که برای بعد نگه داشتی" : "محصولاتی که ارزش دیدن دارن"}</p></div>
             {!savedOnly && !forYouOnly && <button className="mobile-filter-toggle" onClick={openMobileFilters}><SlidersHorizontal size={16} /> فیلتر و مرتب‌سازی</button>}
             {!savedOnly && !forYouOnly && <div className="sort-control"><button className="sort-button" aria-expanded={sortMenuOpen} onClick={() => setSortMenuOpen((value) => !value)}><ArrowDownUp size={15} /> {sortLabel} <ChevronDown size={14} /></button>{sortMenuOpen && <div className="sort-menu">{sortOptions.map((option) => <button key={option.value} className={sortBy === option.value ? "selected" : ""} onClick={() => { setSortMenuOpen(false); refreshFeed(() => setSortBy(option.value)); }}>{option.label}</button>)}</div>}</div>}
           </div>
@@ -590,7 +595,6 @@ export default function HomePage() {
       </div>
       <nav className="mobile-nav" aria-label="منوی اصلی موبایل">
         <button className={activeTab === "home" ? "active" : ""} aria-current={activeTab === "home" ? "page" : undefined} onClick={() => openTab("home")}><Home size={20} /><span>خانه</span></button>
-        <button className={forYouOnly ? "active" : ""} aria-current={forYouOnly ? "page" : undefined} onClick={() => openTab("forYou")}><Sparkles size={20} /><span>برای تو</span></button>
         <button className={savedOnly ? "active" : ""} aria-current={savedOnly ? "page" : undefined} onClick={() => openTab("saved")}><Bookmark size={20} /><span>ذخیره‌ها</span>{savedIds.size > 0 && <b className="mobile-nav-count">{formatPrice(savedIds.size)}</b>}</button>
       </nav>
       {mobileFiltersOpen && !forYouOnly && !savedOnly && <div className="filter-sheet-backdrop" onClick={() => setMobileFiltersOpen(false)}>

@@ -109,7 +109,7 @@
   .interest-grid button{min-height:58px;padding:8px;font-size:10px}
   .onboarding-price-fields{gap:8px}
 }
-@media(max-width:760px){.mobile-nav{width:min(326px,calc(100vw - 32px));gap:5px}.mobile-nav button{gap:3px;font-size:10px}.mobile-nav button svg{width:19px;height:19px}}
+@media(max-width:760px){.mobile-nav{width:min(250px,calc(100vw - 32px));gap:5px}.mobile-nav button{gap:3px;font-size:10px}.mobile-nav button svg{width:19px;height:19px}}
 .profile-editor-overlay{position:fixed;inset:0;z-index:90;overflow:auto;background:#17192370}
 .profile-editor-overlay .onboarding-screen{min-height:100vh}
 .onboarding-brand{position:relative}
