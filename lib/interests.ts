@@ -43,4 +43,3 @@ export const feedPriorities: Array<{ id: FeedPriority; label: string; descriptio
 export const USER_PROFILE_KEY = "digistagram:user-profile:v1";
 export const USER_SIGNALS_KEY = "digistagram:user-signals:v1";
 export const USER_DRAFT_KEY = "digistagram:onboarding-draft:v1";
-export const SEARCH_DRAFT_KEY = "digistagram:search-draft:v1";

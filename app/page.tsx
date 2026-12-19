@@ -3,10 +3,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDownUp, ArrowLeft, Bookmark, Check, ChevronDown, CircleHelp, Heart,
-  Home, RefreshCw, Search, SlidersHorizontal, Sparkles, Tag, ThumbsDown, X,
+  Home, RefreshCw, SlidersHorizontal, Sparkles, Tag, ThumbsDown, X,
 } from "lucide-react";
 import {
-  feedPriorities, interestOptions, SEARCH_DRAFT_KEY, USER_DRAFT_KEY, USER_PROFILE_KEY, USER_SIGNALS_KEY,
+  feedPriorities, interestOptions, USER_DRAFT_KEY, USER_PROFILE_KEY, USER_SIGNALS_KEY,
   type FeedPriority, type InterestId, type OnboardingDraft, type UserProfile,
 } from "@/lib/interests";
 
@@ -151,8 +151,6 @@ export default function HomePage() {
   const [userSignals, setUserSignals] = useState<UserSignal[]>([]);
   const [activeTab, setActiveTab] = useState<View>("home");
   const [category, setCategory] = useState("همه");
-  const [query, setQuery] = useState("");
-  const [searchText, setSearchText] = useState("");
   const [minPrice, setMinPrice] = useState(0);
   const [maxPrice, setMaxPrice] = useState(100_000_000);
   const [draftMin, setDraftMin] = useState(0);
@@ -181,7 +179,7 @@ export default function HomePage() {
   const touchStartYRef = useRef<number | null>(null);
   const pullDistanceRef = useRef(0);
   const savedOnly = activeTab === "saved";
-  const forYouOnly = activeTab === "home" && !query;
+  const forYouOnly = activeTab === "home";
 
   const savedIds = useMemo(() => new Set(savedProducts.map((product) => String(product.id))), [savedProducts]);
   const dismissedIdsKey = userSignals.filter((signal) => signal.kind === "dismiss").map((signal) => signal.productId).join(",");
@@ -212,10 +210,9 @@ export default function HomePage() {
       params.set("max", String(maxPrice));
       params.set("deals", String(dealsOnly));
       params.set("sort", sortBy);
-      if (query) params.set("q", query);
     }
     return params.toString();
-  }, [page, category, minPrice, maxPrice, dealsOnly, sortBy, query, forYouOnly, profile, rankedInterestIds, refreshExclusions]);
+  }, [page, category, minPrice, maxPrice, dealsOnly, sortBy, forYouOnly, profile, rankedInterestIds, refreshExclusions]);
 
   useEffect(() => {
     try {
@@ -226,7 +223,6 @@ export default function HomePage() {
       const signals = JSON.parse(window.localStorage.getItem(USER_SIGNALS_KEY) ?? "[]");
       const homePreferences = JSON.parse(window.localStorage.getItem("digistagram:home-preferences:v1") ?? "null");
       const lastView = window.localStorage.getItem("digistagram:last-view:v1");
-      const searchDraft = window.localStorage.getItem(SEARCH_DRAFT_KEY);
       if (Array.isArray(saved)) setSavedProducts(saved);
       if (Array.isArray(liked)) setLikedIds(new Set(liked.map(String)));
       if (Array.isArray(signals)) setUserSignals(signals.filter((signal) => signal && typeof signal.productId === "string").slice(-300));
@@ -249,11 +245,7 @@ export default function HomePage() {
         }
         if (["popular", "newest", "cheapest", "buyers_choice", "biggest_discount"].includes(homePreferences.sortBy)) setSortBy(homePreferences.sortBy);
         if (typeof homePreferences.dealsOnly === "boolean") setDealsOnly(homePreferences.dealsOnly);
-        if (typeof homePreferences.query === "string" && homePreferences.query.length <= 120) {
-          setQuery(homePreferences.query); setSearchText(homePreferences.query);
-        }
       }
-      if (searchDraft !== null) setSearchText(searchDraft.slice(0, 120));
     } catch {
       window.localStorage.removeItem(USER_PROFILE_KEY);
       window.localStorage.removeItem(USER_SIGNALS_KEY);
@@ -280,8 +272,8 @@ export default function HomePage() {
 
   useEffect(() => {
     if (!storageReady) return;
-    window.localStorage.setItem("digistagram:home-preferences:v1", JSON.stringify({ category, minPrice, maxPrice, sortBy, dealsOnly, query }));
-  }, [category, minPrice, maxPrice, sortBy, dealsOnly, query, storageReady]);
+    window.localStorage.setItem("digistagram:home-preferences:v1", JSON.stringify({ category, minPrice, maxPrice, sortBy, dealsOnly }));
+  }, [category, minPrice, maxPrice, sortBy, dealsOnly, storageReady]);
 
   useEffect(() => {
     if (!storageReady || !profile || savedOnly) {
@@ -408,27 +400,13 @@ export default function HomePage() {
     setUserSignals((current) => [...current.filter((signal) => !(signal.productId === id && signal.kind === "click")), { productId: id, interestId: product.interest_id, kind: "click" as const, at: Date.now() }].slice(-300));
   }
 
-  function runSearch(event: React.FormEvent) {
-    event.preventDefault();
-    updateSearchDraft(searchText.trim());
-    refreshFeed(() => { setQuery(searchText.trim()); setCategory("همه"); setDealsOnly(false); setSortBy("popular"); setActiveTab("home"); });
-  }
-
   function selectCategory(item: string) {
     refreshFeed(() => {
       setCategory(item);
-      setQuery("");
-      setSearchText("");
-      window.localStorage.removeItem(SEARCH_DRAFT_KEY);
       setDealsOnly(false);
       setSortBy("popular");
       setActiveTab("home");
     });
-  }
-
-  function selectSuggestedQuery(value: string) {
-    updateSearchDraft(value);
-    refreshFeed(() => { setQuery(value); setCategory("همه"); setDealsOnly(false); setSortBy("popular"); setActiveTab("home"); });
   }
 
   function returnToFeed() {
@@ -437,11 +415,6 @@ export default function HomePage() {
   }
 
   function openTab(tab: View) {
-    if (tab === "home") {
-      setQuery("");
-      setSearchText("");
-      window.localStorage.removeItem(SEARCH_DRAFT_KEY);
-    }
     setActiveTab(tab);
     setProducts([]);
     setPage(1);
@@ -473,11 +446,6 @@ export default function HomePage() {
     setProfileEditorOpen(false);
   }
 
-  function updateSearchDraft(value: string) {
-    setSearchText(value);
-    window.localStorage.setItem(SEARCH_DRAFT_KEY, value.slice(0, 120));
-  }
-
   function openMobileFilters() {
     setDraftMin(minPrice);
     setDraftMax(maxPrice);
@@ -496,9 +464,6 @@ export default function HomePage() {
       setMaxPrice(high);
       setCategory(draftCategory);
       setSortBy(draftSortBy);
-      setQuery("");
-      setSearchText("");
-      window.localStorage.removeItem(SEARCH_DRAFT_KEY);
       setDealsOnly(false);
       setActiveTab("home");
     });
@@ -526,7 +491,6 @@ export default function HomePage() {
       <header className="topbar">
         <div className="topbar-inner">
           <a className="brand" href="#top" aria-label="دیجی‌اسکرول خانه"><span className="brand-mark">d</span><span>دیجی<span>اسکرول</span></span></a>
-          <form className="search-box" onSubmit={runSearch}><Search size={19} /><input value={searchText} onChange={(e) => updateSearchDraft(e.target.value)} placeholder="دنبال چی می‌گردی؟" /><kbd>⌘ K</kbd></form>
           <div className="top-actions"><button className={`saved-top ${savedOnly ? "active" : ""}`} onClick={() => openTab(savedOnly ? "home" : "saved")}><Bookmark size={17} /><span>{savedOnly ? "بازگشت به فید" : "ذخیره‌شده‌ها"}</span></button><button type="button" className="profile-avatar profile-edit-button" aria-label="تنظیم فید" title="تنظیم فید" onClick={() => setProfileEditorOpen(true)}><SlidersHorizontal size={16} /></button></div>
         </div>
       </header>
@@ -556,14 +520,14 @@ export default function HomePage() {
           </div>}
 
           <div className="feed-toolbar">
-            <div className="feed-title"><div><span className="live-dot"/><h2>{forYouOnly ? "خانه" : savedOnly ? "ذخیره‌شده‌ها" : query ? `نتایج «${query}»` : dealsOnly ? "تخفیف‌های داغ" : "پیشنهادهای امروز"}</h2></div><p>{forYouOnly ? "پیشنهادهایی بر اساس سلیقه و اولویت تو" : savedOnly ? "محصولاتی که برای بعد نگه داشتی" : "محصولاتی که ارزش دیدن دارن"}</p></div>
+            <div className="feed-title"><div><span className="live-dot"/><h2>{forYouOnly ? "خانه" : savedOnly ? "ذخیره‌شده‌ها" : dealsOnly ? "تخفیف‌های داغ" : "پیشنهادهای امروز"}</h2></div><p>{forYouOnly ? "پیشنهادهایی بر اساس سلیقه و اولویت تو" : savedOnly ? "محصولاتی که برای بعد نگه داشتی" : "محصولاتی که ارزش دیدن دارن"}</p></div>
             {!savedOnly && !forYouOnly && <button className="mobile-filter-toggle" onClick={openMobileFilters}><SlidersHorizontal size={16} /> فیلتر و مرتب‌سازی</button>}
             {!savedOnly && !forYouOnly && <div className="sort-control"><button className="sort-button" aria-expanded={sortMenuOpen} onClick={() => setSortMenuOpen((value) => !value)}><ArrowDownUp size={15} /> {sortLabel} <ChevronDown size={14} /></button>{sortMenuOpen && <div className="sort-menu">{sortOptions.map((option) => <button key={option.value} className={sortBy === option.value ? "selected" : ""} onClick={() => { setSortMenuOpen(false); refreshFeed(() => setSortBy(option.value)); }}>{option.label}</button>)}</div>}</div>}
           </div>
 
           {!savedOnly && !forYouOnly && <div className="category-tabs" role="tablist" aria-label="دسته‌های محصولات">
             {categories.map((item) => <button role="tab" aria-selected={category === item} key={item} className={category === item ? "selected" : ""} onClick={() => selectCategory(item)}>{item}</button>)}
-            <button className={`deal-tab ${dealsOnly ? "selected" : ""}`} onClick={() => refreshFeed(() => { const next = !dealsOnly; setDealsOnly(next); setSortBy(next ? "biggest_discount" : "popular"); setActiveTab("home"); setCategory("همه"); setQuery(""); updateSearchDraft(""); })}><Tag size={14} /> تخفیف‌دارها</button>
+            <button className={`deal-tab ${dealsOnly ? "selected" : ""}`} onClick={() => refreshFeed(() => { const next = !dealsOnly; setDealsOnly(next); setSortBy(next ? "biggest_discount" : "popular"); setActiveTab("home"); setCategory("همه"); })}><Tag size={14} /> تخفیف‌دارها</button>
           </div>}
 
           {!savedOnly && !forYouOnly && <section className="price-filter" aria-label="فیلتر بازه قیمت">
@@ -581,7 +545,7 @@ export default function HomePage() {
             })}
             {!savedOnly && loading && <div className="loading-state"><span className="spinner" />{forYouOnly ? "داریم پیشنهادهای مناسب تو رو پیدا می‌کنیم…" : "داریم پیشنهادهای تازه رو پیدا می‌کنیم…"}</div>}
             {!savedOnly && !loading && error && <div className="empty-state"><div className="empty-icon"><CircleHelp size={24} /></div><h3>فعلاً نتونستیم محصولات رو بگیریم</h3><p>{error}</p><button onClick={() => { setHasMore(true); setRetryCount((value) => value + 1); }}>تلاش دوباره</button></div>}
-            {!loading && !error && visibleProducts.length === 0 && <div className="empty-state"><div className="empty-icon"><Search size={24} /></div><h3>{savedOnly ? "هنوز محصولی ذخیره نکردی" : forYouOnly ? "فعلاً پیشنهاد تازه‌ای برایت پیدا نشد" : "توی این بازه محصولی پیدا نشد"}</h3><p>{savedOnly ? "برای نگه‌داشتن محصول، روی آیکن ذخیره در کارت بزن." : forYouOnly ? "کمی بعد دوباره سر بزن؛ پیشنهادهای تازه به فیدت اضافه می‌شن." : "محدودهٔ قیمت رو کمی بازتر کن یا دستهٔ دیگه‌ای رو ببین."}</p>{!savedOnly && !forYouOnly && <button onClick={() => { setDraftMin(0); setDraftMax(priceCeiling); refreshFeed(() => { setMinPrice(0); setMaxPrice(priceCeiling); }); }}>نمایش همهٔ قیمت‌ها</button>}</div>}
+            {!loading && !error && visibleProducts.length === 0 && <div className="empty-state"><div className="empty-icon"><Sparkles size={24} /></div><h3>{savedOnly ? "هنوز محصولی ذخیره نکردی" : forYouOnly ? "فعلاً پیشنهاد تازه‌ای برایت پیدا نشد" : "توی این بازه محصولی پیدا نشد"}</h3><p>{savedOnly ? "برای نگه‌داشتن محصول، روی آیکن ذخیره در کارت بزن." : forYouOnly ? "کمی بعد دوباره سر بزن؛ پیشنهادهای تازه به فیدت اضافه می‌شن." : "محدودهٔ قیمت رو کمی بازتر کن یا دستهٔ دیگه‌ای رو ببین."}</p>{!savedOnly && !forYouOnly && <button onClick={() => { setDraftMin(0); setDraftMax(priceCeiling); refreshFeed(() => { setMinPrice(0); setMaxPrice(priceCeiling); }); }}>نمایش همهٔ قیمت‌ها</button>}</div>}
             {!savedOnly && <div ref={sentinel} className="feed-sentinel" />}
             {!savedOnly && !loading && visibleProducts.length > 0 && !hasMore && <div className="end-message">همهٔ پیشنهادهای این صفحه رو دیدی <span>✦</span></div>}
           </div>
@@ -589,7 +553,6 @@ export default function HomePage() {
 
         {!forYouOnly && <aside className="right-sidebar">
           <div className="right-card budget-card"><div className="right-card-heading"><span className="budget-icon"><SlidersHorizontal size={16} /></span><div><strong>بودجهٔ تو</strong><small>فیدت رو شخصی‌سازی کن</small></div><span className="dots" aria-hidden="true">•••</span></div><div className="budget-copy">هر چیزی که می‌بینی،<br /><b>داخل محدودهٔ انتخاب توئه.</b></div><div className="budget-current"><span>بازهٔ فعلی</span><strong>{priceLabel}</strong></div><button className="edit-budget" onClick={() => document.querySelector(".price-filter")?.scrollIntoView({ behavior: "smooth", block: "center" })}>تغییر محدوده <ArrowLeft size={15} /></button></div>
-          <div className="right-card discovery-card"><div className="right-card-heading"><span className="discovery-icon"><Sparkles size={16} /></span><div><strong>برای جست‌وجو</strong><small>چند ایده برای شروع</small></div></div><button className="trend-row" onClick={() => selectSuggestedQuery("هدفون بی سیم")}><span className="trend-number">۰۱</span><span><b>هدفون‌های بی‌سیم</b><small>محصولات صوتی و جانبی</small></span><ArrowLeft size={15} /></button><button className="trend-row" onClick={() => selectSuggestedQuery("چراغ خواب")}><span className="trend-number">۰۲</span><span><b>وسایل دکور مینیمال</b><small>برای خانه و اتاق</small></span><ArrowLeft size={15} /></button><button className="trend-row" onClick={() => selectSuggestedQuery("ماگ")}><span className="trend-number">۰۳</span><span><b>ماگ‌های خاص</b><small>لوازم روزمره و هدیه</small></span><ArrowLeft size={15} /></button></div>
           <div className="right-note"><span>✳</span><p>قیمت‌ها از دیجی‌کالا دریافت می‌شن و ممکنه تغییر کنن.</p><a href="https://www.digikala.com/" target="_blank" rel="noreferrer">دربارهٔ فید <ArrowLeft size={13} /></a></div>
         </aside>}
       </div>
