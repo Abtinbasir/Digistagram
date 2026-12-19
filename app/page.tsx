@@ -174,9 +174,12 @@ export default function HomePage() {
   const [likedIds, setLikedIds] = useState<Set<string>>(new Set());
   const [storageReady, setStorageReady] = useState(false);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const [pullDistance, setPullDistance] = useState(0);
   const sentinel = useRef<HTMLDivElement>(null);
   const loadingRef = useRef(false);
   const seenIdsRef = useRef(new Set<string>());
+  const touchStartYRef = useRef<number | null>(null);
+  const pullDistanceRef = useRef(0);
   const savedOnly = activeTab === "saved";
   const forYouOnly = activeTab === "forYou";
 
@@ -344,6 +347,27 @@ export default function HomePage() {
     });
   }
 
+  function handleTouchStart(event: React.TouchEvent<HTMLElement>) {
+    if (!forYouOnly || loading || window.scrollY > 0 || event.touches.length !== 1) return;
+    if (event.target instanceof Element && event.target.closest("button, a, input")) return;
+    touchStartYRef.current = event.touches[0].clientY;
+  }
+
+  function handleTouchMove(event: React.TouchEvent<HTMLElement>) {
+    if (touchStartYRef.current === null || !forYouOnly || loading) return;
+    const distance = Math.max(0, event.touches[0].clientY - touchStartYRef.current);
+    pullDistanceRef.current = Math.min(112, distance * 0.8);
+    setPullDistance(pullDistanceRef.current);
+  }
+
+  function handleTouchEnd() {
+    const shouldRefresh = pullDistanceRef.current >= 72 && forYouOnly && !loading;
+    touchStartYRef.current = null;
+    pullDistanceRef.current = 0;
+    setPullDistance(0);
+    if (shouldRefresh) refreshForYou();
+  }
+
   function applyPrice() {
     const low = Math.max(0, Math.min(draftMin, draftMax));
     const high = Math.min(priceCeiling, Math.max(draftMin, draftMax));
@@ -492,14 +516,16 @@ export default function HomePage() {
   if (!profile) return <OnboardingWizard onComplete={completeOnboarding} initialDraft={onboardingDraft} />;
 
   return (
-    <main className="site-shell">
+    <main className="site-shell" onTouchStart={handleTouchStart} onTouchMove={handleTouchMove} onTouchEnd={handleTouchEnd} onTouchCancel={handleTouchEnd}>
       <header className="topbar">
         <div className="topbar-inner">
           <a className="brand" href="#top" aria-label="دیجی‌اسکرول خانه"><span className="brand-mark">d</span><span>دیجی<span>اسکرول</span></span></a>
           <form className="search-box" onSubmit={runSearch}><Search size={19} /><input value={searchText} onChange={(e) => updateSearchDraft(e.target.value)} placeholder="دنبال چی می‌گردی؟" /><kbd>⌘ K</kbd></form>
-          <div className="top-actions"><button className={`saved-top ${savedOnly ? "active" : ""}`} onClick={() => openTab(savedOnly ? "home" : "saved")}><Bookmark size={17} /><span>{savedOnly ? "بازگشت به فید" : "ذخیره‌شده‌ها"}</span></button>{!forYouOnly ? <button type="button" className="profile-avatar profile-edit-button" aria-label="ویرایش سلیقه" title="ویرایش سلیقه" onClick={() => setProfileEditorOpen(true)}>آ</button> : <span className="profile-avatar" aria-hidden="true">آ</span>}</div>
+          <div className="top-actions"><button className={`saved-top ${savedOnly ? "active" : ""}`} onClick={() => openTab(savedOnly ? "home" : "saved")}><Bookmark size={17} /><span>{savedOnly ? "بازگشت به فید" : "ذخیره‌شده‌ها"}</span></button><button type="button" className="profile-avatar profile-edit-button" aria-label="تنظیم فید" title="تنظیم فید" onClick={() => setProfileEditorOpen(true)}><SlidersHorizontal size={16} /></button></div>
         </div>
       </header>
+
+      {forYouOnly && pullDistance > 0 && <div className={`pull-refresh-indicator ${pullDistance >= 72 ? "ready" : ""}`} style={{ top: `${Math.min(145, 62 + pullDistance)}px` }} aria-live="polite"><RefreshCw size={15} className={pullDistance >= 72 ? "refresh-spinning" : ""} />{pullDistance >= 72 ? "رها کن تا فید تازه شود" : "برای تازه‌سازی، به پایین بکش"}</div>}
 
       <div className={`main-layout ${forYouOnly ? "for-you-layout" : ""}`} id="top">
       <aside className="left-sidebar">
@@ -518,7 +544,7 @@ export default function HomePage() {
         </aside>
 
         <section className="feed-column">
-          {forYouOnly ? <div className="for-you-banner"><span><Sparkles size={19} /></span><div><small>پیشنهادهای هماهنگ با سلیقهٔ تو</small><h1>از علاقه‌هات، <em>کشف‌های تازه.</em></h1><p>{rankedInterestIds.slice(0, 3).map((id) => interestOptions.find((interest) => interest.id === id)?.label).filter(Boolean).join(" · ")} — هر محصول از یک مسیر متفاوت پیدا شده.</p></div><button type="button" className="for-you-reset" onClick={() => setProfileEditorOpen(true)}><SlidersHorizontal size={16} /> تنظیم دوبارهٔ فید</button></div> : <div className="welcome-banner">
+          {!forYouOnly && <div className="welcome-banner">
             <div className="welcome-shape shape-one" /><div className="welcome-shape shape-two" />
             <div className="welcome-content"><span className="eyebrow"><Sparkles size={14} /> محصول خوب، خودش پیدات می‌کنه</span><h1>اسکرول کن، <em>کشف کن.</em></h1><p>چیزهایی که دوست داری، با قیمتی که می‌خوای.</p></div>
             <div className="banner-art"><div className="banner-sparkle">✳</div><div className="banner-card banner-card-back"/><div className="banner-card banner-card-front"><span>٪</span></div><div className="banner-orbit"/></div>
@@ -526,7 +552,6 @@ export default function HomePage() {
 
           <div className="feed-toolbar">
             <div className="feed-title"><div><span className="live-dot"/><h2>{forYouOnly ? "پیشنهادهای مخصوص تو" : savedOnly ? "ذخیره‌شده‌ها" : query ? `نتایج «${query}»` : dealsOnly ? "تخفیف‌های داغ" : "پیشنهادهای امروز"}</h2></div><p>{forYouOnly ? "ترکیبی از علاقه‌ها و اولویت‌هایی که انتخاب کردی" : savedOnly ? "محصولاتی که برای بعد نگه داشتی" : "محصولاتی که ارزش دیدن دارن"}</p></div>
-            {forYouOnly && <button type="button" className="feed-refresh-button" onClick={refreshForYou} disabled={loading}><RefreshCw size={15} className={loading ? "refresh-spinning" : ""} /> تازه‌سازی</button>}
             {!savedOnly && !forYouOnly && <button className="mobile-filter-toggle" onClick={openMobileFilters}><SlidersHorizontal size={16} /> فیلتر و مرتب‌سازی</button>}
             {!savedOnly && !forYouOnly && <div className="sort-control"><button className="sort-button" aria-expanded={sortMenuOpen} onClick={() => setSortMenuOpen((value) => !value)}><ArrowDownUp size={15} /> {sortLabel} <ChevronDown size={14} /></button>{sortMenuOpen && <div className="sort-menu">{sortOptions.map((option) => <button key={option.value} className={sortBy === option.value ? "selected" : ""} onClick={() => { setSortMenuOpen(false); refreshFeed(() => setSortBy(option.value)); }}>{option.label}</button>)}</div>}</div>}
           </div>
