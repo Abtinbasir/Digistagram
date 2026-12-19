@@ -423,7 +423,13 @@ export default function HomePage() {
 
   function updateProfile(nextProfile: UserProfile) {
     window.localStorage.setItem(USER_PROFILE_KEY, JSON.stringify(nextProfile));
-    setProfile(nextProfile);
+    refreshFeed(() => {
+      setProfile(nextProfile);
+      setMinPrice(nextProfile.minPrice);
+      setMaxPrice(nextProfile.maxPrice);
+      setDraftMin(nextProfile.minPrice);
+      setDraftMax(nextProfile.maxPrice);
+    });
     setProfileEditorOpen(false);
   }
 
@@ -502,7 +508,7 @@ export default function HomePage() {
         </aside>
 
         <section className="feed-column">
-          {forYouOnly ? <div className="for-you-banner"><span><Sparkles size={19} /></span><div><small>پیشنهادهای هماهنگ با سلیقهٔ تو</small><h1>از علاقه‌هات، <em>کشف‌های تازه.</em></h1><p>{rankedInterestIds.slice(0, 3).map((id) => interestOptions.find((interest) => interest.id === id)?.label).filter(Boolean).join(" · ")} — هر محصول از یک مسیر متفاوت پیدا شده.</p></div></div> : <div className="welcome-banner">
+          {forYouOnly ? <div className="for-you-banner"><span><Sparkles size={19} /></span><div><small>پیشنهادهای هماهنگ با سلیقهٔ تو</small><h1>از علاقه‌هات، <em>کشف‌های تازه.</em></h1><p>{rankedInterestIds.slice(0, 3).map((id) => interestOptions.find((interest) => interest.id === id)?.label).filter(Boolean).join(" · ")} — هر محصول از یک مسیر متفاوت پیدا شده.</p></div><button type="button" className="for-you-reset" onClick={() => setProfileEditorOpen(true)}><SlidersHorizontal size={16} /> تنظیم دوبارهٔ فید</button></div> : <div className="welcome-banner">
             <div className="welcome-shape shape-one" /><div className="welcome-shape shape-two" />
             <div className="welcome-content"><span className="eyebrow"><Sparkles size={14} /> محصول خوب، خودش پیدات می‌کنه</span><h1>اسکرول کن، <em>کشف کن.</em></h1><p>چیزهایی که دوست داری، با قیمتی که می‌خوای.</p></div>
             <div className="banner-art"><div className="banner-sparkle">✳</div><div className="banner-card banner-card-back"/><div className="banner-card banner-card-front"><span>٪</span></div><div className="banner-orbit"/></div>

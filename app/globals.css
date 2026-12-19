@@ -124,3 +124,8 @@
 .profile-edit-button{padding:0;font-size:14px}
 .card-category.interest-match{color:#a45664;font-weight:600}
 .card-category.interest-match .tiny-dot{background:#ec7180}
+.for-you-banner>div{min-width:0}
+.for-you-banner h1 em{color:var(--red);font-style:normal}
+.for-you-reset{margin-right:auto;flex:none;min-height:37px;padding:0 12px;display:flex;align-items:center;justify-content:center;gap:7px;border:1px solid #f0c7ce;border-radius:9px;background:#fff;color:#bd4254;font-size:10px;font-weight:700;transition:.18s}
+.for-you-reset:hover{background:#fff3f5;border-color:#e9a7b2}
+@media(max-width:760px){.for-you-banner{flex-wrap:wrap}.for-you-reset{margin-right:57px}}
